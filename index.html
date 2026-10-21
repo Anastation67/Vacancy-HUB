@@ -792,6 +792,8 @@ body{padding-right:52px}
    ============================================================ */
 
 const KEY = "vhub:state";
+/* Видимая метка сборки: по ней сразу понятно, открылся свежий файл или кэш. */
+const BUILD = "2026-10-21 · events";
 
 const SEED_COMPANIES = [
   "Revolut","Monzo","Wise","Starling Bank","Checkout.com","Marshmallow","Cleo",
@@ -1572,9 +1574,10 @@ function render(){
   renderSponsorBlocks();
   renderChart();
 
-  document.getElementById("foot").textContent = base()
+  document.getElementById("foot").textContent = (base()
     ? "Backend sync: " + syncState + ". The data is available on every device with the same address entered."
-    : "The data lives in this browser only. Add a backend address in Profile to see it from your phone and iPad.";
+    : "The data lives in this browser only. Add a backend address in Profile to see it from your phone and iPad.")
+    + "  ·  build " + BUILD;
 }
 
 /* ---------------- nav ---------------- */
