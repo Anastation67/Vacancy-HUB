@@ -350,6 +350,27 @@ body{padding-right:52px}
 .proj-item li{margin-bottom:6px}
 .proj-item b{font-weight:600}
 
+/* ---------- events ---------- */
+.ev-list{display:flex;flex-direction:column;gap:8px}
+.ev{
+  border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  box-shadow:0 1px 2px rgba(46,39,33,.03);overflow:hidden;
+}
+.ev.past{opacity:.62}
+.ev-head{display:grid;grid-template-columns:48px 1fr auto;gap:14px;align-items:start;padding:15px 16px;cursor:pointer}
+.ev-head:hover{background:var(--surface-2)}
+.ev-title{font-weight:600;font-size:15.5px}
+.ev-title a{text-decoration:none;color:inherit;border-bottom:1px solid var(--line)}
+.ev-title a:hover{border-bottom-color:var(--teal);color:var(--teal)}
+.ev-meta{font-size:13px;color:var(--ink-soft);margin-top:3px}
+.ev-when{font-size:13px;margin-top:4px}
+.ev-when b{font-weight:600}
+.ev-body{padding:0 16px 18px 78px;display:none}
+.ev.expanded .ev-body{display:block}
+.ev.expanded .chevron{transform:rotate(90deg)}
+.pill.soon{border-color:var(--amber);color:var(--amber)}
+.pill.gone{border-style:dashed}
+
 /* ---------- notes ---------- */
 .notes{display:flex;flex-direction:column;gap:12px}
 .note-card{
@@ -423,6 +444,11 @@ body{padding-right:52px}
       <div class="plate-n mono" id="pShort">0</div>
       <div class="plate-t">Tracking</div>
       <div class="plate-d">Saved roles and where each one stands</div>
+    </button>
+    <button class="plate" onclick="go('events')">
+      <div class="plate-n mono" id="pEvents">0</div>
+      <div class="plate-t">Events</div>
+      <div class="plate-d">Upcoming fairs, info sessions and webinars</div>
     </button>
   </div>
 
@@ -531,6 +557,39 @@ body{padding-right:52px}
     <div class="filter-count" id="shortCount"></div>
   </div>
   <div class="jobs" id="shortList"></div>
+</section>
+
+<!-- ============ EVENTS ============ -->
+<section id="v-events" class="section hidden">
+  <div class="section-head">
+    <h2>Events</h2>
+    <p>Career fairs, info sessions, webinars and insight days. They arrive with the same
+       import: objects marked <code>kind: "event"</code> go here instead of Inbox.</p>
+  </div>
+  <div class="sticky-filters">
+    <div class="bar">
+      <span style="font-size:13px;color:var(--ink-soft)">When:</span>
+      <div class="seg" id="evWhenSeg" role="group" aria-label="Filter by date"></div>
+    </div>
+    <div class="bar">
+      <span style="font-size:13px;color:var(--ink-soft)">Status:</span>
+      <div class="seg" id="evStatusSeg" role="group" aria-label="Filter by status"></div>
+    </div>
+    <div class="filter-bar">
+      <div class="search">
+        <input id="evSearch" placeholder="Filter by title or host…" oninput="render()">
+      </div>
+      <select id="evType" onchange="render()">
+        <option value="">All types</option>
+      </select>
+      <select id="evFormat" onchange="render()">
+        <option value="">All formats</option>
+      </select>
+    </div>
+    <div class="lab-bar" id="evTracks"></div>
+    <div class="filter-count" id="evCount"></div>
+  </div>
+  <div class="ev-list" id="evList"></div>
 </section>
 
 <!-- ============ NOTES ============ -->
@@ -777,6 +836,7 @@ let S = {
   companies: [...SEED_COMPANIES],
   links: DEFAULT_LINKS.map(l => ({...l})),
   notes: [],
+  events: [],
   sponsorLicensed: [],
   sponsorUnlicensed: [],
   jobs: []
@@ -790,6 +850,10 @@ let inboxTrackFilter = "";  // "" — all tracks, "now" | "home" | "none"
 let shortTrackFilter = "";
 let inboxLabelFilter = new Set();
 let shortLabelFilter = new Set();
+let evWhenFilter = "upcoming";   // upcoming | past | all
+let evStatusFilter = "";         // "" | new | registered | attended
+let evTrackFilter = new Set();
+let evExpanded = new Set();
 let dragged = null;
 
 /* ---------------- storage ---------------- */
@@ -852,6 +916,7 @@ async function load(){
   if(!Array.isArray(S.companies) || !S.companies.length) S.companies = [...SEED_COMPANIES];
   if(!Array.isArray(S.links)) S.links = DEFAULT_LINKS.map(l => ({...l}));
   if(!Array.isArray(S.notes)) S.notes = [];
+  if(!Array.isArray(S.events)) S.events = [];
   if(!Array.isArray(S.sponsorLicensed)) S.sponsorLicensed = [];
   if(!Array.isArray(S.sponsorUnlicensed)) S.sponsorUnlicensed = [];
   if(!Array.isArray(S.jobs)) S.jobs = [];
@@ -1204,13 +1269,16 @@ function findLink(keyword){
   return l ? l.url : null;
 }
 function driveUrl(){ return findLink("drive") || findLink("\u0434\u0438\u0441\u043a"); }
-function fillFieldOptions(selectId, list, field, allLabel){
+function fillFieldOptions(selectId, list, field, allLabel, labels){
   const el = document.getElementById(selectId);
   if(!el) return "";
   const current = el.value;
   const values = [...new Set(list.map(j => j[field]).filter(Boolean))].sort((a,b) => a.localeCompare(b, "en"));
+  // labels — необязательный словарь «значение → как показать»: в данных лежит
+  // info_session, а в списке должно стоять читаемое «info session».
   el.innerHTML = '<option value="">' + allLabel + '</option>' +
-    values.map(v => '<option' + (v === current ? ' selected' : '') + '>' + esc(v) + '</option>').join("");
+    values.map(v => '<option value="' + esc(v) + '"' + (v === current ? ' selected' : '') + '>' +
+      esc((labels && labels[v]) || v) + '</option>').join("");
   // If the selected value disappeared from the list (all such roles hidden) — reset to "All".
   return values.includes(current) ? current : "";
 }
@@ -1452,6 +1520,8 @@ function render(){
 
   document.getElementById("pInbox").textContent = queue.length;
   document.getElementById("pShort").textContent = short.length;
+  const evPlate = document.getElementById("pEvents");
+  if(evPlate) evPlate.textContent = S.events.filter(e => e.status !== "hidden" && !isPast(e)).length;
   document.getElementById("brandWho").textContent =
     (S.profile.name || "") + ", " + ((S.profile.location || "").split(";")[0] || "");
 
@@ -1496,6 +1566,7 @@ function render(){
 
   renderLinksEditor();
   renderHubLinks();
+  renderEvents();
   renderNotes();
   renderFacts();
   renderSponsorBlocks();
@@ -1507,7 +1578,7 @@ function render(){
 }
 
 /* ---------------- nav ---------------- */
-const VIEWS = [["hub","Home"],["inbox","Inbox"],["shortlist","Tracking"],["notes","Notes"],["profile","Profile"],["companies","Companies"]];
+const VIEWS = [["hub","Home"],["inbox","Inbox"],["shortlist","Tracking"],["events","Events"],["notes","Notes"],["profile","Profile"],["companies","Companies"]];
 function go(v){
   VIEWS.forEach(([id]) => document.getElementById("v-" + id).classList.toggle("hidden", id !== v));
   document.querySelectorAll("#rail .petal").forEach(b =>
@@ -1662,13 +1733,22 @@ async function importJSON(){
     setErr("inboxErr","This looks like neither an array of roles nor a backup file.");
     return;
   }
-  const r = addJobs(list);
+  // Handshake-разбор возвращает смешанный массив: вакансии и события различаются
+  // полем kind. Объект без kind — вакансия, как в разборе почты и Telegram.
+  const eventList = list.filter(x => x && x.kind === "event");
+  const jobList = list.filter(x => !x || x.kind !== "event");
+  const r = addJobs(jobList);
+  const re = eventList.length ? addEvents(eventList) : null;
   await save(); render();
+  if(re){
+    logTo("inboxLog", "Events: received " + eventList.length + ", new " + re.added +
+          ", duplicates skipped " + re.dups + ".");
+  }
   const byRule = [];
   if(r.dups.name) byRule.push(r.dups.name + " by name");
   if(r.dups.link) byRule.push(r.dups.link + " by link");
   if(r.dups.title) byRule.push(r.dups.title + " by similar title");
-  logTo("inboxLog", "Import: received " + list.length + ", new " + r.added +
+  logTo("inboxLog", "Roles: received " + jobList.length + ", new " + r.added +
         ", duplicates skipped " + r.skipped +
         (byRule.length ? " (" + byRule.join(", ") + ")" : "") +
         ", of them updated with fresher data " + r.updated + ".");
@@ -1985,6 +2065,288 @@ async function addSponsor(kind){
   });
   input.value = "";
   await save(); render();
+}
+
+/* ---------------- events ----------------
+   Handshake присылает мероприятия вперемешку с вакансиями, у них своя схема:
+   kind: "event", и вместо track/sponsor — event_type, host, format, datetime,
+   register_by, relevant_to, worth, skip_if. Поэтому отдельный список и свой экран. */
+
+const EVENT_STATUS_LABELS = {new: "new", registered: "registered", attended: "attended"};
+const EVENT_TYPE_LABELS = {
+  fair: "career fair", info_session: "info session", webinar: "webinar",
+  workshop: "workshop", panel: "panel", networking: "networking",
+  insight_program: "insight programme"
+};
+
+/* Дата бывает «2026-11-05 18:00» и «2026-11-05», а бывает пустой. */
+function eventTime(e){
+  const raw = String(e.datetime || "").trim();
+  if(!raw) return null;
+  const t = Date.parse(raw.replace(" ", "T"));
+  return Number.isFinite(t) ? t : null;
+}
+function isPast(e){
+  const t = eventTime(e);
+  if(t === null) return false;   // без даты — считаем актуальным, иначе пропадёт из виду
+  return t < Date.now() - 2 * 3600000;
+}
+function evKey(e){
+  const u = urlKey(e.url);
+  if(u) return "u:" + u;
+  return "t:" + normTitle(e.title) + "|" + normCompany(e.host) + "|" + String(e.datetime || "").slice(0,10);
+}
+function addEvents(list){
+  let added = 0, updated = 0, dups = 0;
+  const byKey = new Map(S.events.map(e => [evKey(e), e]));
+  for(const raw of list){
+    if(!raw || !raw.title) continue;
+    const fields = {
+      event_type: Object.keys(EVENT_TYPE_LABELS).includes(raw.event_type) ? raw.event_type : "",
+      host: String(raw.host || "").slice(0,90),
+      format: String(raw.format || "").slice(0,60),
+      datetime: String(raw.datetime || "").slice(0,20),
+      register_by: String(raw.register_by || "").slice(0,20),
+      url: /^https?:\/\//.test(raw.url || "") ? raw.url : "",
+      fit: Math.max(0, Math.min(100, parseInt(raw.fit,10) || 0)),
+      confidence: ["low","medium","high"].includes(raw.confidence) ? raw.confidence : "low",
+      relevant_to: Array.isArray(raw.relevant_to) ? raw.relevant_to.slice(0,4) : [],
+      why: raw.why || "",
+      worth: Array.isArray(raw.worth) ? raw.worth.slice(0,3) : [],
+      skip_if: Array.isArray(raw.skip_if) ? raw.skip_if.slice(0,3) : []
+    };
+    const e = {
+      id: "e" + Date.now() + Math.random().toString(36).slice(2,7),
+      title: String(raw.title).slice(0,160),
+      ...fields,
+      note: "", status: "new", found: Date.now()
+    };
+    const hit = byKey.get(evKey(e));
+    if(hit){
+      // Handshake досылает напоминания об одном и том же — схлопываем, но
+      // обновляем, если в напоминании появилась дата или ссылка.
+      dups++;
+      let touched = false;
+      ["datetime","register_by","url","host","format","event_type"].forEach(k => {
+        if(!hit[k] && fields[k]){ hit[k] = fields[k]; touched = true; }
+      });
+      const rank = {low:0, medium:1, high:2};
+      if(rank[fields.confidence] >= rank[hit.confidence || "low"]){
+        Object.assign(hit, fields, {url: hit.url || fields.url});
+        touched = true;
+      }
+      if(touched) updated++;
+      continue;
+    }
+    byKey.set(evKey(e), e);
+    S.events.push(e);
+    added++;
+  }
+  return {added, updated, dups};
+}
+async function setEventStatus(id, st){
+  const e = S.events.find(x => x.id === id);
+  if(!e) return;
+  e.status = (e.status === st && st !== "hidden") ? "new" : st;
+  await save(); render();
+}
+async function saveEventNote(id, text){
+  const e = S.events.find(x => x.id === id);
+  if(!e || e.note === text) return;
+  e.note = text;
+  await save();
+}
+function setEvWhen(v){ evWhenFilter = v; render(); }
+function setEvStatus(v){ evStatusFilter = v; render(); }
+function toggleEvTrack(t){
+  evTrackFilter.has(t) ? evTrackFilter.delete(t) : evTrackFilter.add(t);
+  render();
+}
+function fmtEventWhen(e){
+  const t = eventTime(e);
+  if(t === null) return e.datetime ? e.datetime : "date not given";
+  const d = new Date(t);
+  const hasTime = String(e.datetime).length > 10;
+  const date = d.toLocaleDateString("en-GB", {weekday:"short", day:"2-digit", month:"short"});
+  return date + (hasTime ? ", " + d.toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit"}) : "");
+}
+/* Сколько осталось — по дедлайну регистрации, если он есть, иначе по самому событию. */
+function daysLeft(e){
+  const target = e.register_by ? Date.parse(e.register_by) : eventTime(e);
+  if(!Number.isFinite(target)) return null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  return Math.round((target - today.getTime()) / 86400000);
+}
+function renderEvents(){
+  const box = document.getElementById("evList");
+  if(!box) return;
+  const live = S.events.filter(e => e.status !== "hidden");
+
+  const whenSeg = document.getElementById("evWhenSeg");
+  if(whenSeg){
+    const counts = {
+      upcoming: live.filter(e => !isPast(e)).length,
+      past: live.filter(e => isPast(e)).length,
+      all: live.length
+    };
+    whenSeg.innerHTML = [["upcoming","Upcoming (" + counts.upcoming + ")"],
+                         ["past","Past (" + counts.past + ")"],
+                         ["all","All (" + counts.all + ")"]].map(([v,l]) =>
+      '<button aria-pressed="' + (evWhenFilter === v ? "true" : "false") +
+      '" onclick="setEvWhen(\'' + v + '\')">' + l + '</button>').join("");
+  }
+  const statSeg = document.getElementById("evStatusSeg");
+  if(statSeg){
+    statSeg.innerHTML = [["","All"],["new","New"],["registered","Registered"],["attended","Attended"]].map(([v,l]) =>
+      '<button aria-pressed="' + (evStatusFilter === v ? "true" : "false") +
+      '" onclick="setEvStatus(\'' + v + '\')">' + l + '</button>').join("");
+  }
+
+  const byWhen = live.filter(e =>
+    evWhenFilter === "all" ? true : evWhenFilter === "past" ? isPast(e) : !isPast(e));
+
+  // Треки, которых событие касается, — те же data / product / ra / gig, что у вакансий.
+  const trackBox = document.getElementById("evTracks");
+  if(trackBox){
+    const counts = new Map();
+    byWhen.forEach(e => (e.relevant_to || []).forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+    evTrackFilter.forEach(t => { if(!counts.has(t)) counts.set(t, 0); });
+    const keys = [...counts.keys()].sort();
+    trackBox.innerHTML = keys.length
+      ? '<span class="lab-title">Relevant to:</span>' + keys.map(t =>
+          '<button class="lab" aria-pressed="' + (evTrackFilter.has(t) ? "true" : "false") +
+          '" onclick="toggleEvTrack(\'' + esc(t) + '\')">' + esc(t) + '<b>' + counts.get(t) + '</b></button>').join("")
+      : "";
+  }
+
+  const q = (document.getElementById("evSearch")?.value || "").trim().toLowerCase();
+  const type = fillFieldOptions("evType", byWhen, "event_type", "All types", EVENT_TYPE_LABELS);
+  const format = fillFieldOptions("evFormat", byWhen, "format", "All formats");
+  const shown = byWhen.filter(e =>
+    (!evStatusFilter || e.status === evStatusFilter) &&
+    (!q || (e.title + " " + e.host).toLowerCase().includes(q)) &&
+    (!type || e.event_type === type) &&
+    (!format || e.format === format) &&
+    [...evTrackFilter].every(t => (e.relevant_to || []).includes(t)));
+
+  const countBox = document.getElementById("evCount");
+  if(countBox) countBox.textContent = shown.length + " of " + live.length + " shown";
+
+  // Ближайшие вперёд; без даты — в конец, но выше прошедших.
+  shown.sort((a,b) => {
+    const ta = eventTime(a), tb = eventTime(b);
+    if(ta === null && tb === null) return b.fit - a.fit;
+    if(ta === null) return 1;
+    if(tb === null) return -1;
+    return evWhenFilter === "past" ? tb - ta : ta - tb;
+  });
+
+  box.innerHTML = "";
+  if(!shown.length){
+    const e = document.createElement("div");
+    e.className = "empty";
+    e.innerHTML = S.events.length
+      ? "<b>Nothing matches</b>No event fits these filters."
+      : "<b>No events yet</b>Ask the project chat to parse a Handshake email and import the JSON in Inbox.";
+    box.appendChild(e);
+    return;
+  }
+  shown.forEach(e => box.appendChild(eventRow(e)));
+}
+function eventRow(e){
+  const past = isPast(e);
+  const el = document.createElement("div");
+  el.className = "ev" + (evExpanded.has(e.id) ? " expanded" : "") + (past ? " past" : "");
+
+  const head = document.createElement("div");
+  head.className = "ev-head";
+  head.onclick = (ev) => {
+    if(ev.target.closest("a,button,input,textarea")) return;
+    evExpanded.has(e.id) ? evExpanded.delete(e.id) : evExpanded.add(e.id);
+    render();
+  };
+
+  const sc = document.createElement("div");
+  sc.className = "score mono";
+  sc.style.color = scoreColor(e.fit);
+  sc.innerHTML = e.fit + "<small>fit</small>";
+
+  const mid = document.createElement("div");
+  const t = document.createElement("div");
+  t.className = "ev-title";
+  t.innerHTML = e.url
+    ? '<a href="' + e.url + '" target="_blank" rel="noopener">' + esc(e.title) + '</a>'
+    : esc(e.title);
+
+  const meta = document.createElement("div");
+  meta.className = "ev-meta";
+  const bits = [];
+  if(e.host) bits.push(esc(e.host));
+  if(e.event_type) bits.push(esc(EVENT_TYPE_LABELS[e.event_type] || e.event_type));
+  if(e.format) bits.push(esc(e.format));
+  const left = daysLeft(e);
+  let pills = "";
+  if(e.register_by){
+    pills += ' <span class="pill' + (left !== null && left <= 3 && left >= 0 ? " soon" : "") +
+             (left !== null && left < 0 ? " gone" : "") + '">register by ' + esc(e.register_by) + '</span>';
+  }
+  if(e.status !== "new") pills += ' <span class="pill conf-high">' + EVENT_STATUS_LABELS[e.status] + '</span>';
+  (e.relevant_to || []).forEach(x => { pills += ' <span class="pill">' + esc(x) + '</span>'; });
+  meta.innerHTML = bits.join(" — ") + pills;
+
+  const when = document.createElement("div");
+  when.className = "ev-when";
+  const leftLabel = past ? "already happened"
+    : left === null ? ""
+    : left === 0 ? "today"
+    : left < 0 ? "registration closed " + (-left) + "d ago"
+    : "in " + left + "d";
+  when.innerHTML = "<b>" + esc(fmtEventWhen(e)) + "</b>" + (leftLabel ? " — " + leftLabel : "");
+
+  mid.append(t, meta, when);
+
+  const chev = document.createElement("button");
+  chev.className = "chevron"; chev.textContent = "▸";
+  chev.setAttribute("aria-label", "Show details");
+  head.append(sc, mid, chev);
+
+  const body = document.createElement("div");
+  body.className = "ev-body";
+  if(e.why){
+    const w = document.createElement("p");
+    w.className = "job-why"; w.textContent = e.why; body.appendChild(w);
+  }
+  if((e.worth || []).length || (e.skip_if || []).length){
+    const g = document.createElement("div");
+    g.className = "gaps";
+    (e.worth || []).forEach(x => g.insertAdjacentHTML("beforeend", '<span class="gap have">' + esc(x) + '</span>'));
+    (e.skip_if || []).forEach(x => g.insertAdjacentHTML("beforeend", '<span class="gap">' + esc(x) + '</span>'));
+    body.appendChild(g);
+  }
+
+  const noteWrap = document.createElement("div");
+  noteWrap.className = "note-field";
+  const noteLabel = document.createElement("label");
+  noteLabel.textContent = "Note";
+  const noteArea = document.createElement("textarea");
+  noteArea.value = e.note || "";
+  noteArea.placeholder = "Who to find there, what to ask, what came out of it…";
+  noteArea.onblur = () => saveEventNote(e.id, noteArea.value);
+  noteWrap.append(noteLabel, noteArea);
+  body.appendChild(noteWrap);
+
+  const acts = document.createElement("div");
+  acts.className = "job-acts";
+  if(e.url) acts.appendChild(mkBtn("Open page", () => window.open(e.url, "_blank", "noopener")));
+  acts.appendChild(mkBtn(e.status === "registered" ? "Registered ✓" : "Registered",
+    () => setEventStatus(e.id, "registered"), e.status !== "registered"));
+  acts.appendChild(mkBtn(e.status === "attended" ? "Attended ✓" : "Attended",
+    () => setEventStatus(e.id, "attended"), e.status !== "attended"));
+  acts.appendChild(mkBtn("Delete", () => setEventStatus(e.id, "hidden"), true));
+  body.appendChild(acts);
+
+  el.append(head, body);
+  return el;
 }
 
 /* ---------------- notes ----------------
