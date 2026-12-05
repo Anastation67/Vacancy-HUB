@@ -27,6 +27,14 @@ Job hunting produces a steady stream of vacancies from different sources (email,
 5. If a vacancy is still "provisional" (confidence = low/medium), paste the job page text into the chat, get a rescored result, and import it back.
 6. The Companies section keeps a target list and generates a prompt for finding new vacancies on their sites.
 
+## Pipeline: from 1,300 alert emails a month to a shortlist
+
+The [`pipeline/`](pipeline/) folder holds the part that feeds this app: a deterministic Google Apps Script
+prefilter that reads job-alert emails from any job board, extracts vacancy cards, de-duplicates them and
+removes unambiguous mismatches, followed by an LLM rubric that scores what is left with evidence.
+It was tuned on 70 hand-labelled vacancies and measured on 50 unseen ones (**recall ≈ 85%**).
+See [`pipeline/README.md`](pipeline/README.md) and the evaluation log [`pipeline/EVAL.md`](pipeline/EVAL.md).
+
 ## Stack
 
 Vanilla JS, HTML, CSS — no frameworks, no build. Storage via `window.storage` (when run as an artifact) with a `localStorage` fallback; optionally, a custom REST backend (`GET/PUT /state`).

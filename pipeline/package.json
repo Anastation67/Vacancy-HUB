@@ -1,0 +1,10 @@
+{
+  "name": "vacancy-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Job-alert email triage: deterministic Apps Script prefilter + LLM rubric scoring, evaluated against hand labels",
+  "scripts": {
+    "test": "node test/filters.test.js && node test/extract.test.js"
+  },
+  "license": "MIT"
+}
