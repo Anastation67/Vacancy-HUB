@@ -18,6 +18,7 @@ function runPrefilter() {
   var started = new Date();
   var ss = getStaging_();
   var seen = loadSeen_(ss);
+  var applied = loadApplied_(ss);
   var source = GmailApp.getUserLabelByName(CONFIG.SOURCE_LABEL);
   if (!source) throw new Error('Label not found: ' + CONFIG.SOURCE_LABEL);
   var done = GmailApp.getUserLabelByName(CONFIG.DONE_LABEL) || GmailApp.createLabel(CONFIG.DONE_LABEL);
@@ -48,6 +49,7 @@ function runPrefilter() {
         var key = dedupKey(job);
         if (seen[key]) { seen[key].count++; stats.dup++; return; }
         var verdict = classify(job);
+        if (verdict.bucket !== 'dropped' && isApplied(job, applied)) verdict = { bucket: 'dropped', reason: 'already applied (Job_Tracker)' };
         seen[key] = { count: 1, bucket: verdict.bucket, isNew: true };
         if (verdict.bucket === 'inbox')
           out.Inbox.push([key, today, sourceName, job.title, job.company, job.location, job.salary, job.url, job.snippet, 1, emailLink, 'new', verdict.priority, job.deadline]);
@@ -105,6 +107,13 @@ function appendRows_(ss, name, rows) {
   if (!rows.length) return;
   var sh = ss.getSheetByName(name);
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+}
+
+/** Read-only list of roles she already applied to: tab "Applied" = IMPORTRANGE of Job_Tracker!Applications (Company, Job Position). */
+function loadApplied_(ss) {
+  var sh = ss.getSheetByName('Applied');
+  if (!sh || sh.getLastRow() < 2) return [];
+  return buildApplied(sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues());
 }
 
 function loadSeen_(ss) {

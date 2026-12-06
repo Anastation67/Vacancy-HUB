@@ -43,4 +43,11 @@ assert.strictEqual(b('Data Analyst', 'London', 'requires 3+ years of experience 
 assert.strictEqual(b('Data Analyst', 'London', 'a 3-year rotational graduate programme'), 'inbox');
 assert.strictEqual(b('Data Analyst', 'London', '2 years of experience preferred'), 'inbox');
 assert.strictEqual(ctx.dedupKey({ title: 'Data Scientist (Hybrid)', company: 'Beamery Ltd' }), ctx.dedupKey({ title: 'Data Scientist', company: 'Beamery' }));
-console.log('all', cases.length + 9, 'filter tests passed');
+const ap = ctx.buildApplied([['Acme Analytics', 'Junior Data Scientist'], ['Northwind', 'Data Analyst'], ['Globex Group', 'Data Scientist I, Competitive Intelligence - London (R-000001)'], ['Initech', 'Graduate Technical Business Analyst']]);
+assert.ok(ctx.isApplied({ title: 'Junior Data Scientist', company: 'Acme Analytics' }, ap));
+assert.ok(ctx.isApplied({ title: 'Data Analyst', company: 'Northwind' }, ap));
+assert.ok(ctx.isApplied({ title: 'Data Scientist I, Competitive Intelligence', company: 'Globex Group' }, ap));
+assert.ok(ctx.isApplied({ title: 'Graduate Technical Business Analyst, London', company: 'Initech' }, ap));
+assert.ok(!ctx.isApplied({ title: 'Data Scientist', company: 'Northwind' }, ap));
+assert.ok(!ctx.isApplied({ title: 'Junior Data Scientist', company: 'Umbrella Corp' }, ap));
+console.log('all', cases.length + 15, 'filter tests passed');

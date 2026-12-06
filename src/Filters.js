@@ -59,15 +59,29 @@ function isWrongLocation_(loc, cfg) {
 function drop_(reason) { return { bucket: 'dropped', reason: reason }; }
 function match_(re, s) { var m = re.exec(s); return m ? m[0] : ''; }
 
+function norm_(s) {
+  return String(s || '').toLowerCase()
+    .replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9а-я ]+/g, ' ')
+    .replace(/\b(ltd|limited|plc|inc|llp|group|uk|the)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+
 /** Normalised key for de-duplication: same role at same company = one row. */
-function dedupKey(job) {
-  var norm = function (s) {
-    return String(s || '').toLowerCase()
-      .replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9а-я ]+/g, ' ')
-      .replace(/\b(ltd|limited|plc|inc|llp|group|uk|the)\b/g, ' ')
-      .replace(/\s+/g, ' ').trim();
-  };
-  return norm(job.title) + '|' + norm(job.company);
+function dedupKey(job) { return norm_(job.title) + '|' + norm_(job.company); }
+
+/**
+ * Roles she already applied to (read-only copy of her Job_Tracker "Applications" in the staging tab "Applied").
+ * Match = same company (one name contains the other) AND same role (one title contains the other).
+ */
+function buildApplied(rows) {
+  return (rows || []).map(function (r) { return { co: norm_(r[0]), title: norm_(r[1]) }; })
+    .filter(function (a) { return a.co.length >= 2 && a.title.length >= 3; });
+}
+function isApplied(job, applied) {
+  var co = norm_(job.company), t = norm_(job.title);
+  if (!co || !t) return false;
+  var has = function (a, b) { return a === b || (a.length >= 3 && b.length >= 3 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)); };
+  return (applied || []).some(function (a) { return has(a.co, co) && has(a.title, t); });
 }
 
 /** Canonical URL where the board exposes a stable job id (helps de-dup and later link checks). */
@@ -79,4 +93,4 @@ function canonicalUrl(url) {
   return url || '';
 }
 
-if (typeof module !== 'undefined') module.exports = { classify: classify, dedupKey: dedupKey, canonicalUrl: canonicalUrl };
+if (typeof module !== 'undefined') module.exports = { classify: classify, dedupKey: dedupKey, buildApplied: buildApplied, isApplied: isApplied, canonicalUrl: canonicalUrl };
