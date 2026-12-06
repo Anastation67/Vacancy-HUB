@@ -98,6 +98,7 @@ so the same code runs in Google's runtime and in CI.
 4. Edit the keyword and location lists in `Config.js` for your own search.
 5. Select `runPrefilter` → **Run** → allow access to Gmail and Sheets.
    A spreadsheet **"Vacancy Hub — Inbox (auto)"** appears in Drive with tabs Inbox / Other / Dropped / Log / Seen.
+   Optional: add a tab **Applied** (columns Company, Job Position, e.g. via `IMPORTRANGE` from your application tracker); roles listed there go to Dropped as "already applied".
    (To use a spreadsheet in another Google account, put its ID in `STAGING_SHEET_ID` and share it as Editor.)
 6. Optional: run `installDailyTrigger` once to process new emails every morning.
 
